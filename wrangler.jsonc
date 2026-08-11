@@ -34,10 +34,10 @@
 		"SERVICE_LABEL": "JLOSIC Direct Mesh",
 		"MESH_VERSION": "2.1.2",
 		"DEPLOYMENT_CHANNEL": "cloudflare-native-github-integration",
-		"DEPLOYMENT_MARKER": "2026-08-05T05:32:00+02:00",
+		"DEPLOYMENT_MARKER": "2026-08-11T08:11:00+02:00",
 		"X_REDIRECT_URI": "https://jlos.uk/x/callback",
 		"X_ACCOUNT_HANDLE": "JLOSICContexto",
-		"X_POSTING_ENABLED": "false"
+		"X_POSTING_ENABLED": "true"
 	},
 	"routes": [
 		{ "pattern": "jlos.uk/x*", "zone_name": "jlos.uk" },
