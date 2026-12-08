@@ -40,6 +40,7 @@
 		"X_POSTING_ENABLED": "true"
 	},
 	"routes": [
+		{ "pattern": "jlos.uk", "zone_name": "jlos.uk" },
 		{ "pattern": "jlos.uk/x*", "zone_name": "jlos.uk" },
 		{ "pattern": "www.jlos.uk/x*", "zone_name": "jlos.uk" },
 		{ "pattern": "jlos.uk/health*", "zone_name": "jlos.uk" },
