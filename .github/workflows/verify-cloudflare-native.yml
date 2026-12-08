@@ -5,19 +5,29 @@ on:
     branches: [main]
     paths:
       - "src/**"
-      - "package.json"
-      - "package-lock.json"
+      - "package*.json"
       - "wrangler.jsonc"
+      - "tools/verificar_rutas.py"
       - ".github/workflows/verify-cloudflare-native.yml"
-  pull_request_target:
+  pull_request:
+    paths:
+      - "src/**"
+      - "package*.json"
+      - "wrangler.jsonc"
+      - "tools/verificar_rutas.py"
+      - ".github/workflows/verify-cloudflare-native.yml"
   workflow_dispatch:
+    inputs:
+      publicar_en_issue:
+        description: Añadir el enlace a esta ejecución a la incidencia operativa 3
+        type: boolean
+        default: false
 
 permissions:
   contents: read
-  issues: write
 
 concurrency:
-  group: verify-cloudflare-native
+  group: verificar-cloudflare-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -25,100 +35,25 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
-      - name: Registrar inicio de verificación
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Comprobar la portada, la versión, la malla, las capacidades y la redirección
+        run: |
+          set -o pipefail
+          python3 tools/verificar_rutas.py 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  informar:
+    needs: verify
+    if: always() && github.event_name == 'workflow_dispatch' && inputs.publicar_en_issue
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Registrar el resultado solicitado
         env:
           GH_TOKEN: ${{ github.token }}
-        shell: bash
+          RESULTADO: ${{ needs.verify.result }}
         run: |
-          gh issue comment 3 --repo "$GITHUB_REPOSITORY" --body "## Verificación Cloudflare iniciada
-
-- Commit: \`$GITHUB_SHA\`
-- Ejecución: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
-- Ventana: 6 intentos de 20 segundos."
-
-      - name: Esperar DNS, certificado y Worker
-        id: wait_worker
-        continue-on-error: true
-        shell: bash
-        run: |
-          set -u
-          : > attempts.log
-          for attempt in $(seq 1 6); do
-            stamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-            code=$(curl -L --silent --show-error --max-time 15 -o health.json -w '%{http_code}' https://mcp.jlos.uk/health || true)
-            printf '%s intento=%s http=%s\n' "$stamp" "$attempt" "$code" | tee -a attempts.log
-            if [ "$code" = "200" ] && grep -Eq '"version"[[:space:]]*:[[:space:]]*"2\.0\.2"' health.json; then
-              exit 0
-            fi
-            sleep 20
-          done
-          exit 1
-
-      - name: Probar panel, redirección, malla y capacidades
-        id: verify_routes
-        if: steps.wait_worker.outcome == 'success'
-        continue-on-error: true
-        shell: bash
-        run: |
-          set -euo pipefail
-          curl --fail --silent --show-error --max-time 20 https://jlos.uk/ > panel.html
-          redirect=$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 20 https://www.jlos.uk/)
-          test "$redirect" = "308"
-          curl --fail --silent --show-error --max-time 20 https://mcp.jlos.uk/mesh > mesh.json
-          curl --fail --silent --show-error --max-time 20 https://mcp.jlos.uk/.well-known/jlosic-capabilities.json > capabilities.json
-          grep -Eq '"version"[[:space:]]*:[[:space:]]*"2\.0\.2"' health.json
-          grep -Eq '"central_dispatcher"[[:space:]]*:[[:space:]]*false' mesh.json
-          grep -Eq '"shared_chain"[[:space:]]*:[[:space:]]*false' mesh.json
-          grep -Eq '"topology"[[:space:]]*:[[:space:]]*"five_direct_independent_nodes"' capabilities.json
-          grep -q 'Ahora · JLOSIC' panel.html
-
-      - name: Registrar evidencia en el issue operativo
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-          WAIT_OUTCOME: ${{ steps.wait_worker.outcome }}
-          ROUTES_OUTCOME: ${{ steps.verify_routes.outcome }}
-        shell: bash
-        run: |
-          if [ "$WAIT_OUTCOME" = "success" ] && [ "$ROUTES_OUTCOME" = "success" ]; then
-            state="DESPLEGADO_Y_VERIFICADO"
-          elif [ "$WAIT_OUTCOME" = "success" ]; then
-            state="WORKER_ACTIVO_CON_RUTAS_PENDIENTES"
-          else
-            state="AUN_NO_ACCESIBLE"
-          fi
-          {
-            echo "## Resultado de verificación Cloudflare JLOSIC"
-            echo
-            echo "- Estado: **$state**"
-            echo "- Commit: \`${GITHUB_SHA}\`"
-            echo "- Espera de Worker: \`$WAIT_OUTCOME\`"
-            echo "- Rutas y topología: \`$ROUTES_OUTCOME\`"
-            echo "- Ejecución: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-            echo
-            if [ -f health.json ]; then
-              echo '```json'
-              head -c 2000 health.json
-              echo
-              echo '```'
-            fi
-            if [ -f attempts.log ]; then
-              echo '<details><summary>Intentos</summary>'
-              echo
-              echo '```text'
-              cat attempts.log
-              echo '```'
-              echo '</details>'
-            fi
-          } > report.md
-          gh issue comment 3 --repo "$GITHUB_REPOSITORY" --body-file report.md
-
-      - name: Exigir verificación completa
-        if: always()
-        env:
-          WAIT_OUTCOME: ${{ steps.wait_worker.outcome }}
-          ROUTES_OUTCOME: ${{ steps.verify_routes.outcome }}
-        shell: bash
-        run: |
-          test "$WAIT_OUTCOME" = "success"
-          test "$ROUTES_OUTCOME" = "success"
+          echo "Verificación de las rutas públicas de JLOSIC: $RESULTADO. $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > informe.md
+          gh issue comment 3 --repo "$GITHUB_REPOSITORY" --body-file informe.md
