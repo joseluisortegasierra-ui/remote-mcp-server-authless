@@ -7,6 +7,7 @@ import time
 
 CONFIG = Path(__file__).resolve().parents[1] / "wrangler.jsonc"
 TOPOLOGIA = "five_direct_independent_nodes"
+NODOS = {"juridico", "medios_ingresos", "economia_limpieza", "editorial", "corpus_infraestructura"}
 
 
 def obtener(host, ruta):
@@ -40,11 +41,15 @@ def comprobar(host, ruta, version, principal):
     if ruta == "/health":
         if datos.get("ok") is not True or datos.get("version") != version:
             raise ValueError(f"se esperaba el Worker sano con versión {version}")
-    elif (datos.get("topology") != TOPOLOGIA or datos.get("central_dispatcher") is not False
-          or len(datos.get("nodes", [])) != 5):
+        return
+    nodos = datos.get("nodes")
+    campo = "node_id" if ruta == "/mesh" else "id"
+    if (datos.get("topology") != TOPOLOGIA or datos.get("central_dispatcher") is not False
+            or not isinstance(nodos, list) or len(nodos) != len(NODOS)
+            or {nodo.get(campo) for nodo in nodos if isinstance(nodo, dict)} != NODOS):
         raise ValueError("la topología publicada no coincide con los cinco nodos del contrato")
-    elif ruta == "/mesh" and datos.get("shared_chain") is not False:
-        raise ValueError("la malla declara una cadena compartida")
+    if ruta == "/mesh" and (datos.get("shared_chain") is not False or datos.get("status") != "operational"):
+        raise ValueError("la malla no declara los nodos operativos e independientes")
 
 
 def main():
