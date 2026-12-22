@@ -1,0 +1,16 @@
+{
+	"$schema": "../node_modules/wrangler/config-schema.json",
+	"name": "jlosic-verificacion",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-01",
+	"workers_dev": true,
+	"observability": { "enabled": true, "traces": { "enabled": true } },
+	"durable_objects": { "bindings": [{ "name": "PEDIDOS", "class_name": "Pedido" }] },
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["Pedido"] }],
+	"ratelimits": [{ "name": "LIMITE", "namespace_id": "2100", "simple": { "limit": 10, "period": 60 } }],
+	"secrets": { "required": ["CLAVE_FIRMA"] },
+	"vars": {
+		"LNURL": "https://npub.cash/.well-known/lnurlp/npub1hm3ys6aqqxrynvzfwgyxhkc792yuqkuv8s2h5nuqw0d3w9p37k5spg22nj",
+		"PRECIO_SATS": "2100"
+	}
+}
